@@ -57,7 +57,7 @@ pub(crate) fn deployed_at(lookup: &impl Fn(&str) -> Option<String>, start: Syste
             );
             None
         }
-        Some(raw) => match raw.replacen(',', ".", 1).parse::<Timestamp>() {
+        Some(raw) => match clamp_fraction(&raw.replacen(',', ".", 1)).parse::<Timestamp>() {
             Ok(ts) => Some(ts),
             Err(err) => {
                 report_unusable(
@@ -72,6 +72,17 @@ pub(crate) fn deployed_at(lookup: &impl Fn(&str) -> Option<String>, start: Syste
         .or_else(|| Timestamp::try_from(start).ok())
         .unwrap_or(Timestamp::UNIX_EPOCH);
     rfc3339_utc(ts)
+}
+
+/// Drops fractional-second digits past the ninth, as chrono did, since jiff
+/// rejects RFC 3339 fractions longer than nanosecond precision.
+fn clamp_fraction(raw: &str) -> String {
+    let Some((head, rest)) = raw.split_once('.') else {
+        return raw.to_string();
+    };
+    let kept: String = rest.chars().take_while(char::is_ascii_digit).take(9).collect();
+    let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    format!("{head}.{kept}{tail}")
 }
 
 /// `ts` as RFC 3339 UTC with a `Z` suffix and 0, 3, 6 or 9 fractional digits,
