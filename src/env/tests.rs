@@ -79,6 +79,36 @@ fn deployed_at_keeps_fractional_seconds() {
 }
 
 #[test]
+fn deployed_at_keeps_microsecond_precision() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31.250001Z")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31.250001Z");
+}
+
+#[test]
+fn deployed_at_keeps_nanosecond_precision() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31.250000001Z")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31.250000001Z");
+}
+
+#[test]
+fn deployed_at_truncates_a_fraction_longer_than_nine_digits() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31.2500000000Z")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31.250Z");
+}
+
+#[test]
+fn deployed_at_truncates_a_long_fraction_before_an_offset() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T16:46:31,1234567891234+02:00")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T14:46:31.123456789Z");
+}
+
+#[test]
+fn deployed_at_pads_a_short_fraction_to_milliseconds() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31.5Z")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31.500Z");
+}
+
+#[test]
 fn deployed_at_normalizes_rfc3339_to_utc() {
     let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T16:46:31-07:00")]);
     assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31Z");

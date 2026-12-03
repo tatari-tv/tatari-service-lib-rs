@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::{Mutex, PoisonError};
 use std::time::SystemTime;
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
 use log::{debug, warn};
 
 /// The literal the base image bakes into every `GIT_*` it was not given.
@@ -57,8 +57,8 @@ pub(crate) fn deployed_at(lookup: &impl Fn(&str) -> Option<String>, start: Syste
             );
             None
         }
-        Some(raw) => match DateTime::parse_from_rfc3339(&raw.replacen(',', ".", 1)) {
-            Ok(dt) => Some(dt.with_timezone(&Utc)),
+        Some(raw) => match clamp_fraction(&raw.replacen(',', ".", 1)).parse::<Timestamp>() {
+            Ok(ts) => Some(ts),
             Err(err) => {
                 report_unusable(
                     "DEPLOY_DATETIME",
@@ -68,9 +68,36 @@ pub(crate) fn deployed_at(lookup: &impl Fn(&str) -> Option<String>, start: Syste
             }
         },
     };
-    parsed
-        .unwrap_or_else(|| DateTime::<Utc>::from(start))
-        .to_rfc3339_opts(SecondsFormat::AutoSi, true)
+    let ts = parsed
+        .or_else(|| Timestamp::try_from(start).ok())
+        .unwrap_or(Timestamp::UNIX_EPOCH);
+    rfc3339_utc(ts)
+}
+
+/// Drops fractional-second digits past the ninth, as chrono did, since jiff
+/// rejects RFC 3339 fractions longer than nanosecond precision.
+fn clamp_fraction(raw: &str) -> String {
+    let Some((head, rest)) = raw.split_once('.') else {
+        return raw.to_string();
+    };
+    let kept: String = rest.chars().take_while(char::is_ascii_digit).take(9).collect();
+    let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    format!("{head}.{kept}{tail}")
+}
+
+/// `ts` as RFC 3339 UTC with a `Z` suffix and 0, 3, 6 or 9 fractional digits,
+/// whichever is the shortest that holds the value exactly.
+fn rfc3339_utc(ts: Timestamp) -> String {
+    let nanos = ts.subsec_nanosecond();
+    if nanos == 0 {
+        format!("{ts:.0}")
+    } else if nanos % 1_000_000 == 0 {
+        format!("{ts:.3}")
+    } else if nanos % 1_000 == 0 {
+        format!("{ts:.6}")
+    } else {
+        format!("{ts:.9}")
+    }
 }
 
 #[cfg(test)]
