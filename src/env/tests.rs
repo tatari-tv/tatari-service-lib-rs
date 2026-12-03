@@ -79,6 +79,24 @@ fn deployed_at_keeps_fractional_seconds() {
 }
 
 #[test]
+fn deployed_at_keeps_microsecond_precision() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31.250001Z")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31.250001Z");
+}
+
+#[test]
+fn deployed_at_keeps_nanosecond_precision() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31.250000001Z")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31.250000001Z");
+}
+
+#[test]
+fn deployed_at_pads_a_short_fraction_to_milliseconds() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31.5Z")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31.500Z");
+}
+
+#[test]
 fn deployed_at_normalizes_rfc3339_to_utc() {
     let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T16:46:31-07:00")]);
     assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31Z");
