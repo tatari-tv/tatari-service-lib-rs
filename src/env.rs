@@ -68,9 +68,15 @@ pub(crate) fn deployed_at(lookup: &impl Fn(&str) -> Option<String>, start: Syste
             }
         },
     };
-    let ts = parsed
-        .or_else(|| Timestamp::try_from(start).ok())
-        .unwrap_or(Timestamp::UNIX_EPOCH);
+    let ts = parsed.unwrap_or_else(|| {
+        Timestamp::try_from(start).unwrap_or_else(|err| {
+            report_unusable(
+                "PROCESS_START",
+                format_args!("process start is out of range ({err}); using the Unix epoch"),
+            );
+            Timestamp::UNIX_EPOCH
+        })
+    });
     rfc3339_utc(ts)
 }
 

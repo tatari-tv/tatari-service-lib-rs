@@ -126,6 +126,79 @@ fn deployed_at_parses_the_comma_fraction_form() {
     assert_eq!(deployed_at(&lookup, start()), "1970-01-01T01:00:00Z");
 }
 
+/// jiff is more lenient than chrono's RFC 3339 parser here; these pin what
+/// `deployed_at` does with each form so a jiff upgrade can't change it silently.
+#[test]
+fn deployed_at_accepts_an_offset_without_a_colon() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T16:46:31-0700")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31Z");
+}
+
+#[test]
+fn deployed_at_accepts_an_hours_only_offset() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T16:46:31+07")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T09:46:31Z");
+}
+
+#[test]
+fn deployed_at_accepts_a_bracketed_zone_suffix() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31Z[UTC]")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:46:31Z");
+}
+
+#[test]
+fn deployed_at_clamps_a_leap_second_to_the_last_second() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:59:60Z")]);
+    assert_eq!(deployed_at(&lookup, start()), "2026-10-30T23:59:59Z");
+}
+
+#[test]
+fn deployed_at_falls_back_to_start_for_the_last_second_of_year_9999() {
+    let lookup = env(&[("DEPLOY_DATETIME", "9999-12-31T23:59:59Z")]);
+    assert_eq!(deployed_at(&lookup, start()), START_RFC3339);
+}
+
+#[test]
+fn deployed_at_falls_back_to_start_for_a_bare_trailing_dot() {
+    let lookup = env(&[("DEPLOY_DATETIME", "2026-10-30T23:46:31.Z")]);
+    assert_eq!(deployed_at(&lookup, start()), START_RFC3339);
+}
+
+#[test]
+fn deployed_at_uses_the_epoch_when_the_start_is_out_of_range() {
+    let far_future = UNIX_EPOCH + Duration::from_secs(400_000_000_000);
+    assert_eq!(deployed_at(&env(&[]), far_future), "1970-01-01T00:00:00Z");
+}
+
+#[test]
+fn clamp_fraction_leaves_a_value_without_a_dot_alone() {
+    assert_eq!(clamp_fraction("2026-10-30T23:46:31Z"), "2026-10-30T23:46:31Z");
+}
+
+#[test]
+fn clamp_fraction_leaves_a_bare_dot_alone() {
+    assert_eq!(clamp_fraction("."), ".");
+    assert_eq!(clamp_fraction("31.Z"), "31.Z");
+}
+
+#[test]
+fn clamp_fraction_leaves_nine_or_fewer_digits_alone() {
+    assert_eq!(clamp_fraction("31.1Z"), "31.1Z");
+    assert_eq!(clamp_fraction("31.123456789Z"), "31.123456789Z");
+}
+
+#[test]
+fn clamp_fraction_drops_digits_past_the_ninth_and_keeps_the_tail() {
+    assert_eq!(clamp_fraction("31.12345678901234Z"), "31.123456789Z");
+    assert_eq!(clamp_fraction("31.1234567890+02:00"), "31.123456789+02:00");
+}
+
+#[test]
+fn clamp_fraction_stops_at_the_first_non_digit() {
+    assert_eq!(clamp_fraction("31.x"), "31.x");
+    assert_eq!(clamp_fraction("31.1234567890123x45"), "31.123456789x45");
+}
+
 #[test]
 fn deployed_at_falls_back_to_start_when_unparseable() {
     let lookup = env(&[("DEPLOY_DATETIME", "yesterday")]);
